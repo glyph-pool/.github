@@ -1,0 +1,58 @@
+name: npm-publish
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Repository-relative package directory.
+        required: true
+        type: string
+      run-build:
+        description: Run `bun run build` before publishing.
+        required: false
+        type: boolean
+        default: false
+      access:
+        description: npm access level.
+        required: false
+        type: string
+        default: public
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.x
+
+      - name: Set up Node for npm publish
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        if: ${{ inputs.run-build }}
+        run: bun run build
+
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access "${{ inputs.access }}" --provenance

@@ -95,10 +95,14 @@ Reusable workflow entry points:
 | Bun CI | `glyph-pool/.github/.github/workflows/ci-bun.yml@main` | `working-directory` (required), `run-build`, `run-test` |
 | Native CI | `glyph-pool/.github/.github/workflows/ci-native.yml@main` | `working-directory` (required), `build-type`, `run-tests` |
 | Docker publish | `glyph-pool/.github/.github/workflows/docker-publish.yml@main` | `image` (required), `context`, `dockerfile`, `platforms` |
+| npm publish | `glyph-pool/.github/.github/workflows/npm-publish.yml@main` | `working-directory` (required), `run-build`, `access` |
 
 Callers pin `@main` while the organization is in scaffold stage and move to a
 tag or SHA once releases exist. Callers grant only `contents: read` unless they
-publish packages.
+publish packages. npm publishing uses the organization-level `NPM_TOKEN`
+secret, `id-token: write` for provenance, and runs from `main` only after the
+package version is bumped in a reviewed PR. Never echo the token or pass it as
+a build arg.
 
 ## Protocol artifacts
 
