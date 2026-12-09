@@ -46,7 +46,7 @@ jobs:
 
       - name: Test
         if: ${{ inputs.run-test }}
-        run: bun test
+        run: bun run test
 
       - name: Build
         if: ${{ inputs.run-build }}
