@@ -62,9 +62,9 @@ production topology. Implementation detail belongs in each repository's docs.
 | Component | Repo | Runtime | Responsibility |
 | --- | --- | --- | --- |
 | Web | `web` | Cloudflare Worker (SvelteKit); Bun locally | Public pages, dashboard, auth forms, session-aware loads |
-| Pool API / WS | `pool` | Cloudflare Worker (Hono) + Durable Objects; Bun locally | Auth, GPP/1 gateway, share intake, ledger, admin |
-| Mining sessions | `pool` | Durable Object `MiningSession` | One authenticated WebSocket per miner; resume, credit, backpressure |
-| Provider feed | `pool` | Durable Object `ProviderFeed` | One provider SSE/assignment feed per tenant; fan-out, cursor, resync |
+| Pool API / WS | `pool` | Origin VPS Bun/Hono (current); Cloudflare Worker + DO target | Auth, GPP/1 gateway, share intake, ledger, admin |
+| Mining sessions | `pool` | Durable Object `MiningSession` (target) | One authenticated WebSocket per miner; resume, credit, backpressure |
+| Provider feed | `pool` | Durable Object `ProviderFeed` (target) | One provider SSE/assignment feed per tenant; fan-out, cursor, resync |
 | Payout signer | `pool` signer entrypoint | Origin VPS, isolated process | Consumes approved outbox intents, signs, broadcasts, reports results |
 | Scorer | `scorer` | C++20 HTTP service on origin VPS, private Tunnel | Deterministic bpp9000 re-score; library/CLI/HTTP/sidecar |
 | Database | external Postgres / `infra` locally | PostgreSQL 17 via Hyperdrive | Users, identities, jobs, shares, ledger, payouts, audit |
@@ -236,8 +236,9 @@ the pool never invents a transaction.
 
 - **Web**: better-auth username + password, synthetic email
   `<username>@id.glyph-pool.invalid`, optional admin role, Turnstile on browser
-  sign-up. Cookies are `HttpOnly`, `Secure`, `SameSite=Lax`, scoped to
-  `.pool.glyphq.org`; web and API are same-site subdomains.
+  sign-up. Browser auth calls same-origin `/api/*`; the web Worker proxies to
+  `API_ORIGIN`, so browser DNS/CORS never depends on the API hostname. Cookies
+  are `HttpOnly`, `Secure`, `SameSite=Lax`, scoped to `.pool.glyphq.org`.
 - **TUI**: username/password is the primary flow, including production. Sign-in
   is protected by edge rate limits and better-auth's limiter rather than
   Turnstile, because a terminal cannot render the browser challenge. The token
@@ -277,7 +278,7 @@ storage, KV, and the Cache API.
 | Layer | Production | Local |
 | --- | --- | --- |
 | Web | Cloudflare Worker (`pool.glyphq.org`) | SvelteKit dev / Docker :3000 |
-| Pool HTTP/WS | Cloudflare Worker (`api.pool.glyphq.org`) + DO | Bun/Hono :4000 |
+| Pool HTTP/WS | Origin VPS Bun/Hono behind Tunnel (`api.pool.glyphq.org`); Worker + DO target | Bun/Hono :4000 |
 | Database | PostgreSQL via Hyperdrive | Compose PostgreSQL |
 | Artifacts | R2 | local filesystem/R2 emulator if configured |
 | Scorer | VPS :4100 behind private Tunnel | Compose `scorer` :4100 |
@@ -285,9 +286,11 @@ storage, KV, and the Cache API.
 | Edge state | DO storage/KV/Cache | Redis |
 
 Cloudflare supplies TLS, WAF, rate limits, Turnstile, R2, Queue, and Hyperdrive.
-The VPS has no inbound public ports; `cloudflared` dials out. Deploy web/pool
-Workers and migrations from `main`; deploy origin services from `main` over SSH
-with a deploy key. Never deploy from a topic branch.
+The current production API is the Bun/Hono pool on the origin VPS behind
+`cloudflared`; the Worker + Durable Object path is the target migration. The VPS
+has no inbound public ports. Deploy web and the API from `main`; run migrations
+from `main`; deploy origin services over SSH with a deploy key. Never deploy
+from a topic branch.
 
 Local Docker Compose is a parity environment, not the production topology.
 `web` and `pool` must still build/run under Bun for local integration tests.
@@ -337,7 +340,7 @@ path; none is committed.
 | --- | --- | --- | --- |
 | Chain access | Provider API only | Self-hosted node/RPC | No node operations, credentials, or sync; provider owns deposits/hosting |
 | Protocol distribution | Spec + schemas + fixtures | Shared npm package | Independent implementations and no supply-chain coupling; conformance vectors catch drift |
-| Web/API host | Cloudflare Workers | All services on VPS | Edge TLS/WAF/Turnstile/R2/DO; VPS reserved for native compute |
+| Web/API host | Web Worker + VPS API now; Worker/DO target | All services on one VPS | Edge TLS/WAF/Turnstile/R2 for web; VPS handles the API until DO migration |
 | Mining state | Durable Objects + Postgres | Worker globals + Redis only | Per-session isolation and crash recovery; DO storage for live state |
 | Payouts | Isolated signer + outbox | Signer in pool request path | Key isolation and approval limits; a compromised API cannot sign |
 | Protocol style | Persistent typed session | Stateless HTTP share posts | Resume, credit/backpressure, epoch push, one auth handshake |
