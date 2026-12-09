@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/glyph-pool/.github/main/assets/glyph-on-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/glyph-pool/.github/main/assets/glyph-on-light.png">
-    <img src="https://raw.githubusercontent.com/glyph-pool/.github/main/assets/glyph-on-dark.png" alt="Glyph Pool pickaxe mark" width="112" height="112">
+    <img src="https://raw.githubusercontent.com/glyph-pool/.github/main/assets/glyph-on-dark.png" alt="Glyph Pool" width="112" height="112">
   </picture>
 </p>
 

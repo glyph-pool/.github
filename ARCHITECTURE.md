@@ -1,7 +1,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/glyph-on-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="assets/glyph-on-light.png">
-  <img src="assets/glyph-on-dark.png" alt="Glyph Pool pickaxe mark" width="72" height="72" align="right">
+  <img src="assets/glyph-on-dark.png" alt="Glyph Pool" width="72" height="72" align="right">
 </picture>
 
 # Architecture
