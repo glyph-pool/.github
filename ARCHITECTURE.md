@@ -45,9 +45,10 @@ production topology. Implementation detail belongs in each repository's docs.
    the spec, JSON Schema, and fixtures. No implementation imports an npm package
    from it.
 5. **ANN is inline and integrity-checked.** A job carries the canonical
-   34,816-byte parent ANN as bytes, plus its length and hash. It is never hex,
-   never truncated, and never repacked. Task artifacts (targets, releases) are
-   content-addressed and fetched from R2/HTTPS, not inlined per job.
+   34,816-byte parent ANN as bytes with its provider identity (tick, index,
+   score) and schema-declared length. It is never hex, never truncated, and
+   never repacked. Task hashes live in `job.task`; task artifacts (targets,
+   releases) are content-addressed and fetched from R2/HTTPS, not inlined per job.
 6. **Idempotent money paths.** Shares, provider submissions, and payouts have
    durable idempotency keys. The ledger is append-only double-entry.
 7. **Secrets are isolated.** Provider tokens, better-auth secrets, Turnstile
@@ -124,7 +125,8 @@ floor. Miner hashrate and credit/backpressure travel on the same session.
 
 - WSS `/gpp/v1`, one MessagePack envelope per binary frame.
 - Handshake, bearer auth, version/capability negotiation before jobs.
-- Epoch/phase/job push; parent ANN as raw bytes with length and hash.
+- Epoch/phase/job push; parent ANN as raw bytes with provider identity and
+  schema-declared length; task hashes in `job.task`.
 - Share submission with client idempotency key; verdict, difficulty, hashrate,
   credit/backpressure messages.
 - Resume with acknowledged job state; typed errors and close codes.
