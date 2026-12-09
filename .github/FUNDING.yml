@@ -1,0 +1,4 @@
+# Funding channels are listed only at the canonical funding page.
+# No handles or addresses are declared here: they change and are phishing targets.
+custom:
+  - https://pool.glyphq.org/funding

@@ -1,0 +1,44 @@
+name: ci-native
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Repository-relative directory containing CMakeLists.txt.
+        required: true
+        type: string
+      build-type:
+        description: CMake build type.
+        required: false
+        type: string
+        default: Release
+      run-tests:
+        description: Run ctest after the build.
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: cmake
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ inputs.build-type }}
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        if: ${{ inputs.run-tests }}
+        run: ctest --test-dir build --output-on-failure

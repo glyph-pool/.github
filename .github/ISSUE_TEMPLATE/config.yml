@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/glyph-pool/.github/security/advisories/new
+    about: Private disclosure only. Never post exploit details, keys, or credentials publicly.
+  - name: Support and troubleshooting
+    url: https://github.com/glyph-pool/.github/blob/main/SUPPORT.md
+    about: Where to ask for help and what to include.
+  - name: Contributing guide
+    url: https://github.com/glyph-pool/.github/blob/main/CONTRIBUTING.md
+    about: Repository boundaries, commit format, and protocol-change rules.

@@ -1,0 +1,77 @@
+name: Protocol change
+description: Propose a change to the canonical miner ↔ pool wire protocol.
+title: "protocol: "
+labels:
+  - protocol-change
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `protocol` is spec-only: no npm package and no implementation. A protocol PR must include the spec text, JSON Schema, and conformance fixtures.
+        Do not include secrets or credentials.
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Motivation
+      description: What fails or is unsafe today? Include the concrete miner or pool scenario.
+    validations:
+      required: true
+  - type: dropdown
+    id: compatibility
+    attributes:
+      label: Compatibility class
+      description: See GOVERNANCE.md for the process attached to each class.
+      options:
+        - Additive and capability-negotiated
+        - Breaking, new protocol version with migration window
+        - Clarification only, no wire change
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: Exact change
+      description: Message names, field names, types, encodings, error codes, and invariants.
+      placeholder: |
+        Envelope type:
+        Fields:
+        Encoding (MessagePack representation):
+        Error codes:
+        Idempotency / dedup keys:
+    validations:
+      required: true
+  - type: textarea
+    id: compatibility_impact
+    attributes:
+      label: Compatibility and migration
+      description: How old miners behave, how negotiation works, rollout order, and when the old version is rejected.
+    validations:
+      required: true
+  - type: checkboxes
+    id: affected
+    attributes:
+      label: Affected repositories
+      options:
+        - label: protocol (spec, schema, fixtures)
+        - label: pool
+        - label: miner
+        - label: scorer (if job material or ANN encoding changes)
+        - label: web / docs
+  - type: textarea
+    id: fixtures
+    attributes:
+      label: Fixtures and validation
+      description: Conformance vectors to add, and how implementations prove compliance.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: ANN remains bytes on the wire, not hex.
+        - label: Task artifacts stay content-addressed and out of band; nothing is inlined per job.
+        - label: The change does not require a shared npm/protocol package.
+        - label: I understand this proposal stays open for public comment for at least 14 days.
+          required: true

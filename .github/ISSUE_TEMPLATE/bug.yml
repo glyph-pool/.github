@@ -1,0 +1,84 @@
+name: Bug report
+description: Report a reproducible defect in a Glyph Pool repository.
+title: "fix: "
+labels:
+  - bug
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include private keys, seed phrases, auth tokens, provider credentials, cookies, or database URLs.
+        Security vulnerabilities must be reported privately: https://github.com/glyph-pool/.github/security/advisories/new
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      description: Which repository is affected?
+      options:
+        - protocol
+        - scorer
+        - pool
+        - miner
+        - web
+        - infra
+        - .github
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Release version, image tag, or commit SHA.
+      placeholder: main @ 1a2b3c4
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, architecture, Bun version (or compiler/CMake version), Docker version, browser if relevant.
+      placeholder: |
+        Ubuntu 24.04 x86_64
+        Bun 1.4.x
+        Docker 27.x
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal, deterministic steps.
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and diagnostics
+      description: Relevant output with secrets redacted.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and discussions.
+          required: true
+        - label: I reproduced this on the latest main or latest release.
+          required: true
+        - label: This report contains no secrets or credentials.
+          required: true

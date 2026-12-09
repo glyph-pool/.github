@@ -1,0 +1,59 @@
+name: Feature request
+description: Propose a capability or behavior change for a Glyph Pool repository.
+title: "feat: "
+labels:
+  - enhancement
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Wire-format changes belong in the protocol-change form, not here.
+        Do not include secrets or credentials.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - protocol (non-wire)
+        - scorer
+        - pool
+        - miner
+        - web
+        - infra
+        - .github
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard or impossible today, and for whom?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Be specific about inputs, outputs, errors, and compatibility.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other designs, workarounds, or reasons to do nothing.
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: Affected repositories, migrations, operator work, and miner-visible changes.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and discussions.
+          required: true
+        - label: This request does not describe a security vulnerability.
+          required: true
