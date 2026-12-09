@@ -21,6 +21,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # SvelteKit public env is inlined at build time. Callers may override these
+  # with repository/org variables; production defaults keep CI deterministic.
+  PUBLIC_API_BASE_URL: ${{ vars.PUBLIC_API_BASE_URL || 'https://api.pool.glyphq.org' }}
+  PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
+
 jobs:
   ci:
     name: bun
