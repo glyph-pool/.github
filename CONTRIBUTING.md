@@ -47,8 +47,11 @@ explained in the PR.
 
 ## Branches and pull requests
 
-- Branch from `main`: `<action>/<scope>-<short-slug>`, e.g.
-  `fix/pool-idempotency`.
+- `dev` is the default integration branch. Branch from `dev`:
+  `<action>/<scope>-<short-slug>`, e.g. `fix/pool-idempotency`.
+- `main` is the production branch. Deployments run only from `main`, and only
+  after the change is verified locally and on `dev`. Do not deploy from a topic
+  branch.
 - Keep PRs focused. One logical change per PR; split refactors from behavior
   changes.
 - `main` is protected: no direct pushes, no force-pushes, no deletion. PRs need
