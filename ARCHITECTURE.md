@@ -236,13 +236,14 @@ the pool never invents a transaction.
 
 - **Web**: better-auth username + password, synthetic email
   `<username>@id.glyph-pool.invalid`, optional admin role, Turnstile on browser
-  sign-up/sign-in. Cookies are `HttpOnly`, `Secure`, `SameSite=Lax`, scoped to
+  sign-up. Cookies are `HttpOnly`, `Secure`, `SameSite=Lax`, scoped to
   `.pool.glyphq.org`; web and API are same-site subdomains.
-- **TUI**: username/password is the primary local flow. For production, the TUI
-  uses a miner API key or device token created after a web login, so Turnstile
-  is not bypassed. The token is a bearer credential with a short TTL and explicit
-  revocation. A live WSS session is closed when its token expires or is revoked;
-  reconnect requires a new token.
+- **TUI**: username/password is the primary flow, including production. Sign-in
+  is protected by edge rate limits and better-auth's limiter rather than
+  Turnstile, because a terminal cannot render the browser challenge. The token
+  is a bearer credential with a short TTL and explicit revocation. A live WSS
+  session is closed when its token expires or is revoked; reconnect requires a
+  new token.
 - **Token storage**: `Bun.secrets` when an OS keyring exists. Headless hosts may
   use `GLYPH_POOL_TOKEN` from a protected environment or a `0600` credentials
   file. Tokens are never written to logs, config files, shell history, or
@@ -357,7 +358,7 @@ release and weaken the ability to run independent miners.
 | Ledger bug | Double-entry invariants, idempotency keys, reconciliation, restore drills |
 | Cloudflare limits | DO sharding, message size limits, backpressure, capacity tests |
 | Postgres outage | Hyperdrive retry, fail-closed shares, read-only status page, restore runbook |
-| Turnstile outage | Fail closed for browser auth; existing sessions continue; no global bypass |
+| Turnstile outage | Fail closed for browser sign-up; sign-in and existing sessions continue under rate limits |
 | Secrets leak | Scoped secrets, redaction, rotation, no secrets in logs/build args |
 | Regulatory/security | No token, no yield promises, published fee/ledger, counsel before launch |
 
