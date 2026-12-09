@@ -2,11 +2,9 @@ name: scorecard
 
 on:
   branch_protection_rule:
-  push:
-    branches:
-      - main
   schedule:
     - cron: "0 4 * * 1"
+  workflow_dispatch:
 
 permissions: read-all
 
@@ -16,8 +14,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      security-events: write
-      id-token: write
       contents: read
       actions: read
     steps:
@@ -26,21 +22,33 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Run OpenSSF Scorecard
-        uses: ossf/scorecard-action@v2.4.0
-        with:
-          results_file: results.sarif
-          results_format: sarif
-          publish_results: true
+      # Use the released CLI instead of the Docker action. The published
+      # gcr.io image currently fails to pull because its project has billing
+      # disabled; the CLI has no runtime dependency on that registry.
+      - name: Install OpenSSF Scorecard
+        run: |
+          set -euo pipefail
+          version=5.7.0
+          archive="scorecard_${version}_linux_amd64.tar.gz"
+          base="https://github.com/ossf/scorecard/releases/download/v${version}"
+          curl -fsSL "${base}/${archive}" -o "${archive}"
+          curl -fsSL "${base}/scorecard_checksums.txt" -o scorecard_checksums.txt
+          grep " ${archive}$" scorecard_checksums.txt | sha256sum -c -
+          tar -xzf "${archive}" scorecard
+          ./scorecard version
 
-      - name: Upload SARIF artifact
+      - name: Run OpenSSF Scorecard
+        env:
+          GITHUB_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ./scorecard \
+            --repo=github.com/glyph-pool/.github \
+            --format=json \
+            --output=results.json
+
+      - name: Upload report
         uses: actions/upload-artifact@v4
         with:
           name: scorecard-results
-          path: results.sarif
+          path: results.json
           retention-days: 5
-
-      - name: Upload to code scanning
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: results.sarif
