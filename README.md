@@ -17,6 +17,6 @@ Brand assets live in [assets/](assets/). Reusable workflows live in
 [.github/workflows/](.github/workflows/). This repository contains no product
 implementation.
 
-Status: **pre-release**. The protocol, scorer, pool, miner and infrastructure repositories implement
-their documented slices; there is no production deployment, published release tag, or payout
-history yet.
+Status: **pre-release / live API**. The pool API `0.1.0` and scorer `0.1.0` run on the origin VPS at
+`https://api.pool.glyphq.org`; the web remains a pre-release Cloudflare Worker. Miner binaries,
+payout history and the external payout signer are not yet published.
