@@ -48,12 +48,15 @@ pub struct Share { pub job_id: String, pub solution: [u8; 32], pub nonce: String
 pub struct Verdict { pub share_id: String, pub status: String, pub stage: String,
                      pub final_: bool, pub score: Option<String>, pub shift: Option<u8>,
                      pub reason_code: Option<String>, pub duplicate: bool,
-                     pub credit: Option<Credit> }
+                     pub credit: Option<String> } // wire decimal string, not Credit snapshot
 pub struct Credit { pub epoch: u64, pub accepted_shares: u64, pub credited_score: String,
                     pub pending_score: String, pub unit: String }
-pub struct Hashrate { pub epoch: u64, pub hashes_per_second: String, pub window_ms: u64 }
+pub struct Hashrate { pub sampled_at: u64, pub window_ms: u64,
+                      pub hashes_per_second: String, pub devices: Vec<DeviceRate> }
+pub struct DeviceRate { pub id: String, pub hashes_per_second: String }
 pub struct Stats { pub pool_hashrate: Option<String>, pub miners: Option<u64>,
                    pub epoch_progress: Option<f64>, pub raw: rmpv::Value }
+// Stats maps wire poolHashrate/minersOnline into these fields and retains the full payload.
 pub struct Ping { pub nonce: u64 }
 pub struct Pong { pub nonce: u64 }
 pub struct Close { pub code: u16, pub reason: String, pub retryable: bool }
