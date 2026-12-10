@@ -34,7 +34,7 @@ ci(infra): publish images to ghcr on tags
 - `SCREAMING_SNAKE_CASE`. No service-name prefixes for shared infrastructure:
   `DATABASE_URL`, `REDIS_URL`, `PROVIDER_BASE_URL`, `GLYPH_API_URL`.
 - One spelling everywhere: examples, Compose, READMEs, and tests.
-- Public browser-visible variables in `web` use the SvelteKit `PUBLIC_` prefix
+- Public browser-visible variables in `web` use the Next.js `NEXT_PUBLIC_` prefix
   and are never secrets.
 - Provider configuration is only `PROVIDER_BASE_URL` (placeholder:
   `https://provider.example`). There are no per-capability provider URLs and no
@@ -59,7 +59,7 @@ PORT=4000
 | Service | Port | Notes |
 | --- | --- | --- |
 | pool | 4000 | HTTP API and WSS session endpoint. Not publicly exposed; behind Caddy. |
-| web | 3000 | SvelteKit adapter-node. Not publicly exposed; behind Caddy. |
+| web | 3000 | Next.js standalone container locally; Cloudflare Worker in production. |
 | scorer | 4100 | HTTP scoring service on the private Compose network. |
 | PostgreSQL | 5432 | Private network only. |
 | Redis | 6379 | Private network only. |
@@ -73,10 +73,10 @@ Public hosts: `pool.glyphq.org` (web), `api.pool.glyphq.org` (pool),
 | Repository | Language/tooling | Primary artifacts |
 | --- | --- | --- |
 | `protocol` | Markdown, JSON Schema, JSON fixtures | Spec, schemas, conformance vectors |
-| `scorer` | C++20, CMake | Library, CLI, HTTP service, stdio sidecar |
+| `scorer` | C++20, CMake | Shared library, CLI, HTTP service; no sidecar |
 | `pool` | Bun 1.4, TypeScript, better-auth | API, WSS, ledger, payouts |
-| `miner` | Bun/TypeScript, C++ sidecar | Reference miner, TUI |
-| `web` | SvelteKit 2, Svelte 5, Tailwind 4 | Dashboard, stats, docs |
+| `miner` | Bun/TypeScript, native FFI library | Reference miner, TUI |
+| `web` | Next.js 16, React 19, Tailwind 4 | Dashboard, stats, docs |
 | `infra` | Docker Compose, Caddy, Cloudflare | Topology and operations config |
 | `.github` | Markdown, YAML | Profile, policy, reusable CI |
 
@@ -85,24 +85,36 @@ Public hosts: `pool.glyphq.org` (web), `api.pool.glyphq.org` (pool),
 This repository is itself named `.github`, so GitHub's org-wide community
 health files live at its root: `profile/README.md`, `CONTRIBUTING.md`,
 `SECURITY.md`, `SUPPORT.md`, `CODE_OF_CONDUCT.md`, `FUNDING.yml`,
-`ISSUE_TEMPLATE/`, and `PULL_REQUEST_TEMPLATE.md`. Only reusable workflows live
-under `.github/workflows/`.
+`ISSUE_TEMPLATE/`, and `PULL_REQUEST_TEMPLATE.md`. Reusable workflows live under
+`.github/workflows/`, alongside the thin `ci.yml` that lints them with the
+reusable workflow linter. There is no product code in this repository.
 
 Reusable workflow entry points:
 
 | Workflow | Caller path | Inputs |
 | --- | --- | --- |
-| Bun CI | `glyph-pool/.github/.github/workflows/ci-bun.yml@main` | `working-directory` (required), `run-build`, `run-test` |
+| Bun CI | `glyph-pool/.github/.github/workflows/ci-bun.yml@main` | `working-directory` (required), `run-lint`, `run-typecheck`, `run-build`, `run-test` |
 | Native CI | `glyph-pool/.github/.github/workflows/ci-native.yml@main` | `working-directory` (required), `build-type`, `run-tests` |
-| Docker publish | `glyph-pool/.github/.github/workflows/docker-publish.yml@main` | `image` (required), `context`, `dockerfile`, `platforms` |
+| Docker publish | `glyph-pool/.github/.github/workflows/docker-publish.yml@main` | `image` (required), `context`, `dockerfile` (repository-relative), `platforms` |
 | npm publish | `glyph-pool/.github/.github/workflows/npm-publish.yml@main` | `working-directory` (required), `run-build`, `access` |
+| Workflow lint | `glyph-pool/.github/.github/workflows/workflow-lint.yml@main` | none |
+| Scorecard | `glyph-pool/.github/.github/workflows/scorecard.yml@main` | `repository` (optional, defaults to the caller) |
 
-Callers pin `@main` while the organization is in scaffold stage and move to a
-tag or SHA once releases exist. Callers grant only `contents: read` unless they
+Callers pin `@main` while the organization is pre-release and move to a tag or SHA once releases
+exist. Callers grant only `contents: read` unless they
 publish packages. npm publishing uses the organization-level `NPM_TOKEN`
 secret, `id-token: write` for provenance, and runs from `main` only after the
-package version is bumped in a reviewed PR. Never echo the token or pass it as
-a build arg.
+package version is bumped in a reviewed PR; the reusable workflow rejects any
+other ref and any package that still sets `private: true`. Never echo the token
+or pass it as a build arg.
+
+Repository CI calls Workflow lint so reusable workflow changes keep
+`actionlint` green across the organization:
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
+```
 
 ## Protocol artifacts
 

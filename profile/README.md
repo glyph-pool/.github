@@ -29,19 +29,19 @@ so that miners can independently audit what they earn and how the pool is run.
 | Repository | Purpose |
 | --- | --- |
 | [`protocol`](https://github.com/glyph-pool/protocol) | Canonical wire specification, JSON Schema, and conformance fixtures for the miner ↔ pool protocol. Spec-only; no package. |
-| [`scorer`](https://github.com/glyph-pool/scorer) | Native C++20 scoring engine (library, CLI, HTTP service, stdio sidecar) used by the pool and the TUI miner. |
+| [`scorer`](https://github.com/glyph-pool/scorer) | Native C++20 scoring engine: shared library for the TUI miner and HTTP service for the pool. No sidecar. |
 | [`pool`](https://github.com/glyph-pool/pool) | Pool service: sessions, jobs, share intake, re-scoring, provider lifecycle integration, ledger and payouts, auth. |
-| [`miner`](https://github.com/glyph-pool/miner) | Miner implementations, including the terminal UI miner with a bundled scorer sidecar. |
-| [`web`](https://github.com/glyph-pool/web) | SvelteKit dashboard, documentation, and public statistics for `pool.glyphq.org`. |
+| [`miner`](https://github.com/glyph-pool/miner) | Terminal UI miner with a bundled `libglyph_scorer` shared library; no sidecar process. |
+| [`web`](https://github.com/glyph-pool/web) | Next.js dashboard, documentation, and public statistics for `pool.glyphq.org`. |
 | [`infra`](https://github.com/glyph-pool/infra) | Docker Compose topology, Caddy configuration, Cloudflare Tunnel setup, backup and observability configuration. |
 | [`.github`](https://github.com/glyph-pool/.github) | Organization profile, architecture, governance, security, funding, and reusable CI workflows. |
 
 ## Status
 
-**Scaffold.** The organization is being set up: specifications, schemas, build
-manifests, Docker images, and CI are landing before any service is deployed.
-There is no production pool yet, no published payouts, and no claimed hashrate.
-This profile will be updated when the pool opens.
+**Pre-release.** The specification, scorer, pool, miner and infrastructure repositories implement
+their documented slices, but no service is deployed, no release tag is published, and there is no
+production pool, published payout history or claimed hashrate. This profile will be updated when
+the pool opens.
 
 ## Community and security
 

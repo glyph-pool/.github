@@ -24,7 +24,7 @@ immediately.
   service, score manipulation.
 - `pool`: session and auth flaws, share acceptance bypass, replay, ledger and
   payout integrity, provider integration, SSRF/credential leakage.
-- `miner`: key handling, token storage, sidecar trust boundary.
+- `miner`: key handling, rig-token storage, and the native FFI library trust boundary.
 - `web`: XSS/CSRF, session handling, Turnstile bypass, cache poisoning of
   public stats.
 - `infra`: exposed services, secret handling, backup access, tunnel and WAF
@@ -85,6 +85,6 @@ from repository files, images, or client bundles.
 
 ## Supported versions
 
-The project is in scaffold stage: no released versions are supported yet. Once
-releases exist, this section lists supported branches and the security-fix
-policy per component. Until then, report against `main`.
+The project is pre-release: no tagged release is supported yet. Until releases exist, report
+against `main`. Once releases exist, this section lists supported branches and the security-fix
+policy per component.

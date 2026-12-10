@@ -10,11 +10,13 @@ Organization-wide profile, policy, and reusable CI for
 - **Security:** [SECURITY.md](SECURITY.md)
 - **Support:** [SUPPORT.md](SUPPORT.md)
 - **Code of conduct:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
-- **Funding:** [FUNDING.md](FUNDING.md) · [FUNDING.yml](FUNDING.yml)
+- **Funding:** [FUNDING.md](FUNDING.md)
 - **Conventions:** [docs/CONVENTIONS.md](docs/CONVENTIONS.md)
 
 Brand assets live in [assets/](assets/). Reusable workflows live in
 [.github/workflows/](.github/workflows/). This repository contains no product
 implementation.
 
-Status: **scaffold**. No production pool is deployed.
+Status: **pre-release**. The protocol, scorer, pool, miner and infrastructure repositories implement
+their documented slices; there is no production deployment, published release tag, or payout
+history yet.

@@ -6,9 +6,9 @@
 
 # Architecture
 
-Status: scaffold. This document is normative for all repositories in the
-organization. It defines boundaries, authorities, failure behavior, and the
-production topology. Implementation detail belongs in each repository's docs.
+Status: normative. The production target is the origin VPS Bun/Hono pool with an HTTP scorer; the
+Cloudflare Worker + Durable Object path remains the migration target. No production deployment
+exists yet, and the two paths are labelled wherever they differ.
 
 ## 1. Scope
 
@@ -26,8 +26,8 @@ production topology. Implementation detail belongs in each repository's docs.
 - Running a Qubic node or speaking the Qubic peer protocol.
 - A shared protocol npm package or a public RPC proxy.
 - On-chain governance or a pool token.
-- Custody of miner funds beyond accrued, provider-confirmed balances.
-- Multi-region active-active in the scaffold; that is a later capacity project.
+- Custody of miner funds beyond accrued, settlement-confirmed balances.
+- Multi-region active-active is out of scope for the pre-release; that is a later capacity project.
 
 ## 2. Invariants
 
@@ -37,10 +37,12 @@ production topology. Implementation detail belongs in each repository's docs.
 2. **Provider authority.** The provider is authoritative for identity stage,
    assignments, anchor/task state, solution verdicts, and balances. The pool may
    reject locally before submitting; it may never create credit without a
-   provider verdict.
+   provider verdict, and credit fixes only after an on-chain commit or an
+   explicit epoch-close reconciliation.
 3. **Local re-score is a gate, not a second truth.** Every share is re-scored
    before submission. A local reject stops the share. A local accept is forwarded;
-   the provider verdict decides credit. Disagreements are recorded and alerted.
+   the provider verdict plus the on-chain commit decides credit. Disagreements
+   are recorded and alerted.
 4. **The wire contract is a specification, not a package.** `protocol` contains
    the spec, JSON Schema, and fixtures. No implementation imports an npm package
    from it.
@@ -48,7 +50,8 @@ production topology. Implementation detail belongs in each repository's docs.
    34,816-byte parent ANN as bytes with its provider identity (tick, index,
    score) and schema-declared length. It is never hex, never truncated, and
    never repacked. Task hashes live in `job.task`; task artifacts (targets,
-   releases) are content-addressed and fetched from R2/HTTPS, not inlined per job.
+   releases) are content-addressed and fetched over HTTPS from the pool artifact
+   store (R2 is the target backend), not inlined per job.
 6. **Idempotent money paths.** Shares, provider submissions, and payouts have
    durable idempotency keys. The ledger is append-only double-entry.
 7. **Secrets are isolated.** Provider tokens, better-auth secrets, Turnstile
@@ -61,15 +64,15 @@ production topology. Implementation detail belongs in each repository's docs.
 
 | Component | Repo | Runtime | Responsibility |
 | --- | --- | --- | --- |
-| Web | `web` | Cloudflare Worker (SvelteKit); Bun locally | Public pages, dashboard, auth forms, session-aware loads |
+| Web | `web` | Cloudflare Worker (Next.js via OpenNext); Bun locally | Public pages, dashboard, auth forms, session-aware loads |
 | Pool API / WS | `pool` | Origin VPS Bun/Hono (current); Cloudflare Worker + DO target | Auth, GPP/1 gateway, share intake, ledger, admin |
 | Mining sessions | `pool` | Durable Object `MiningSession` (target) | One authenticated WebSocket per miner; resume, credit, backpressure |
 | Provider feed | `pool` | Durable Object `ProviderFeed` (target) | One provider SSE/assignment feed per tenant; fan-out, cursor, resync |
-| Payout signer | `pool` signer entrypoint | Origin VPS, isolated process | Consumes approved outbox intents, signs, broadcasts, reports results |
-| Scorer | `scorer` | C++20 HTTP service on origin VPS, private Tunnel | Deterministic bpp9000 re-score; library/CLI/HTTP/sidecar |
-| Database | external Postgres / `infra` locally | PostgreSQL 17 via Hyperdrive | Users, identities, jobs, shares, ledger, payouts, audit |
-| Edge state | Cloudflare | DO storage, KV, Cache API | Sessions, rate limits, cursors, leases; Redis locally |
-| Object storage | Cloudflare R2 | — | Task artifacts, releases, backups |
+| Payout signer | external (target: `pool` signer entrypoint) | Outside this service; target is an isolated origin process with its own key | Not implemented here; an external signer may transfer, and the pool records the operator-supplied reference |
+| Scorer | `scorer` | C++20 engine: internal HTTP service on origin VPS, shared library for miner FFI | Deterministic bpp9000 re-score; ABI v2 parent outputs; AVX2/AVX-512/scalar dispatch; no sidecar |
+| Database | external Postgres / `infra` locally | PostgreSQL 17 (direct; Hyperdrive target) | Users, identities, jobs, shares, ledger, payouts, audit |
+| Edge state | Cloudflare | DO storage, KV, Cache API (target); Redis today for auth rate limits | Sessions, rate limits, cursors, leases |
+| Object storage | Cloudflare R2 (target) | — | Task artifacts, releases, backups; current runtime serves artifacts from PostgreSQL |
 | Mining provider | external | HTTPS + SSE | Sole Qubic mining lifecycle: identities, assignments, verdicts, balances |
 | Glyph API | external | HTTPS read-only + optional broadcast | Network/identity reads; signed payout broadcast when enabled |
 
@@ -78,60 +81,68 @@ node client, and no node credentials. See
 [pool/docs/PROVIDER.md](https://github.com/glyph-pool/pool/blob/main/docs/PROVIDER.md)
 and [pool/docs/GLYPH.md](https://github.com/glyph-pool/pool/blob/main/docs/GLYPH.md).
 
-## 4. Runtime flow
+## 4. Runtime flow (current runtime)
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant M as Miner TUI
     participant E as Cloudflare edge
-    participant W as Web Worker
-    participant P as Pool Worker
-    participant D as Durable Object
+    participant P as Pool API (Bun/Hono :4000)
+    participant G as GPP gateway (in-process)
     participant F as Provider
-    participant S as Scorer (VPS)
+    participant S as Scorer (HTTP :4100)
     participant DB as PostgreSQL
-    participant G as Glyph API
+    participant GA as Glyph API
 
     M->>E: WSS /gpp/v1
-    E->>P: upgrade
-    P->>D: MiningSession (token, caps)
-    D-->>M: welcome, epoch, job
-    P->>F: assignments / context / SSE
-    F-->>P: identity, phase, anchor, task, ANN
-    P->>S: POST /v1/score
-    S-->>P: score/shift or reject
-    P->>DB: persist job/share/verdict
-    M->>D: share.submit (idempotency key)
-    D->>S: re-score
+    E->>P: Tunnel → Caddy → :4000
+    P->>G: upgrade /gpp/v1
+    G->>DB: authenticateRigToken(token) → rigId + userId
+    G-->>M: welcome, epoch, job
+    G->>F: assignments / context / anchor polling
+    F-->>G: identity, phase, anchor, task, ANN
+    G->>S: POST /v1/score
+    S-->>G: score/shift and parent rating
+    G->>DB: persist job/share/verdict
+    M->>G: share (shareId, uint64 hint, full 32-byte solution)
+    G->>S: re-score full solution
     alt local reject
-      D-->>M: retryable/local reject; no credit
+      G-->>M: final local reject; no credit
     else local accept
-      D->>F: solution submit (dedup ID)
-      F-->>D: verdict
-      D->>DB: score credit / verdict / audit
-      D-->>M: verdict
+      G->>F: solution submit (payload-derived key, full nonce)
+      F-->>G: verdict
+      G->>DB: hold accepted_uncommitted; credit on onchain
+      G-->>M: verdict
     end
-    P->>G: status/identity reads (read-only)
+    P->>GA: status/identity reads (read-only)
 ```
 
-Jobs and epoch phases are pushed through the session. Provider SSE reconnects
-use `Last-Event-ID`; assignments are also polled every 30 s as a consistency
-floor. Miner hashrate and credit/backpressure travel on the same session.
+The GPP gateway, resume state, submission worker, ledger and payout routes run
+inside the single pool process. The Durable Object `MiningSession`/`ProviderFeed`
+split is the target migration, not the current deployment.
+
+Jobs and epoch phases are pushed through the session. The current provider job source polls
+context, assignments and anchor (5 s refresh, 30 s stale grace); the provider client also implements
+an SSE parser, but the runtime does not wire an SSE feed yet. Miner hashrate and
+credit/backpressure travel on the same session.
 
 ## 5. Wire protocol
 
 `protocol` defines GPP/1:
 
 - WSS `/gpp/v1`, one MessagePack envelope per binary frame.
-- Handshake, bearer auth, version/capability negotiation before jobs.
+- Handshake, rig-token auth, version/capability negotiation before jobs.
 - Epoch/phase/job push; parent ANN as raw bytes with provider identity and
   schema-declared length; task hashes in `job.task`.
-- Share submission with client idempotency key; verdict, difficulty, hashrate,
-  credit/backpressure messages.
-- Resume with acknowledged job state; typed errors and close codes.
+- Share submission with a client `shareId`, a uint64 search-index hint, and the
+  full 32-byte solution (the Qubic nonce); dedup is `(jobId, sha256(solution))`.
+  Verdict, difficulty, hashrate, credit/backpressure messages follow.
+- Resume with replayed recent verdicts and the current `epoch`/`job`/`difficulty`;
+  typed errors and close codes.
 
-Task artifacts are fetched out of band from R2/HTTPS, verified against the
+Task artifacts are fetched out of band over HTTPS (served from the pool's
+content-addressed store; R2 is the target backend), verified against the
 content hash in the job. Jobs never inline a task artifact. Changing GPP/1 is a
 protocol change under [GOVERNANCE.md](GOVERNANCE.md).
 
@@ -146,12 +157,12 @@ policy. It does not re-derive provider state locally.
 | Status / tenant | Gate job issue and submissions; surface degraded mode |
 | Identity claim / stage / release | Bind an identity; only `hosted`+`live` ids mine |
 | ID batches | Durable pre-allocated submission IDs |
-| Assignments | 30 s poll + SSE expedite; per-tenant snapshot |
+| Assignments | 5 s snapshot refresh with a 30 s stale grace; per-tenant snapshot |
 | Context / phase / events / anchor | Authoritative epoch and anchor state |
 | Task data / roots / parents / tree | Build jobs; verify hashes and lengths |
 | Prediction | Epoch-close work targeting and settlement checks |
 | Solution submit / lookup / detail | Submit with dedup ID; resolve ambiguous outcomes |
-| Balance | Reconcile before payout approval |
+| Balance | Spectrum/deposit balance only; never treated as earnings or revenue |
 | Metrics / attestations | Operations, audit, and verdict evidence |
 | Rig alerts / errors / whoami | Per-rig health; never block mining on telemetry |
 
@@ -174,21 +185,24 @@ and release notes.
 
 ## 7. Scoring and credit
 
-1. The miner submits `(jobId, shareId, nonce, solution)`.
-2. The pool validates session/job state and the idempotency key.
+1. The miner submits `(jobId, shareId, uint64 nonce hint, 32-byte solution)`.
+2. The pool validates session/job state, the idempotency key, and the
+   `(jobId, sha256(solution))` work identity.
 3. The scorer re-scores. Scorer unavailable or timed out: **fail closed**; no
    credit, no provider submit, retryable error to the miner.
 4. Local reject: persist `scorer_rejected`, no provider call.
-5. Local accept: submit to the provider with a durable dedup ID.
-6. Provider `accepted`: write the score credit. `pending`: hold. `rejected`:
-   record reason and surface it.
+5. Local accept: submit to the provider with a deterministic key derived from
+   the immutable payload (the provider returns its own dedup reference).
+6. Provider `accepted`: hold provisional until an on-chain commit (or an
+   explicit epoch-close reconciliation) is observed; then write the score
+   credit. `pending`: hold. `rejected`: record reason and surface it.
 7. If local and provider disagree, record both, alert, and follow the provider
    for credit. A mismatch never silently changes a past ledger entry.
 
-The scorer build is pinned per epoch and identified in every share record.
-Deploying a new scorer mid-epoch requires a new epoch or an explicit dual-run
-window; otherwise re-scoring the same input could change. Scorer vectors are
-shared with `protocol` fixtures where applicable.
+Every job records the bpp9000 algorithm version. Pinning one scorer build per epoch and enforcing
+a dual-run window before an upgrade are targets; the current runtime does not verify that the
+deployed scorer matches the job's recorded version. Scorer vectors are shared with `protocol`
+fixtures where applicable.
 
 ## 8. Identity lifecycle
 
@@ -211,26 +225,30 @@ shared with `protocol` fixtures where applicable.
 
 ## 9. Payouts
 
-The pool owns the ledger, not the key.
+The pool owns the ledger, not the key. Revenue is never inferred from a provider
+balance; it enters only through an imported external settlement statement.
 
-1. Epoch close writes provider-confirmed score credits.
-2. A payout run creates `payout_intent` rows in an outbox with a deterministic
-   `payoutId`, amount, destination, epoch, and approval state.
-3. The isolated `payout-signer` process (VPS, separate credentials) consumes
-   approved intents. It signs and broadcasts through Glyph API
-   `POST /v1/transactions` (broadcast enabled by the operator) or an approved
-   manual treasury path.
-4. The signer reports `broadcast`, `confirmed`, `failed`, and the transaction
-   hash back to the ledger. Retries reuse the same `payoutId`; a partial batch
-   leaves the remaining intents pending.
+1. Epoch close writes provider-confirmed score credits (on-chain commit or
+   explicit epoch-close reconciliation for each accepted share).
+2. An operator imports the external settlement statement; the ledger recognizes
+   the receivable and distributes it to miner payables, the fee, and treasury.
+3. A payout request reserves the amount; an admin approves it. Marking it `paid`
+   requires a real external transfer reference. There is no automatic provider
+   transfer call: the Qubic provider API exposes no earnings/transfer endpoint.
+4. The isolated `payout-signer` (target: VPS, separate credentials) may perform
+   the transfer and report a transaction hash, but it is outside this service
+   and outside the pool request path. Retries reuse the same payout ID; a
+   partial batch leaves the remaining intents pending.
 5. Per-payout and per-day limits, a hold period, and a manual approval gate apply
-   before signing. The web/pool request path cannot call the signer.
-6. Reconciliation compares provider balance, ledger liability, and on-chain
-   payout outcomes before the next run. A mismatch blocks further payouts.
+   before signing.
+6. Reconciliation compares the external settlement statement, provider verdict
+   totals, ledger liability, and on-chain payout outcomes before the next run.
+   A mismatch blocks further payouts. Provider balance snapshots are never
+   treated as revenue.
 
-No key material, seed, or signer token is stored in the pool Worker, web Worker,
-repository, CI logs, or R2. If the broadcaster is unavailable, payouts are held;
-the pool never invents a transaction.
+No key material, seed, or signer token is stored in the pool, repository, CI
+logs, or R2. If no external transfer is performed, payouts stay approved; the
+pool never invents a transaction or a `paid` state.
 
 ## 10. Auth and trust
 
@@ -238,59 +256,66 @@ the pool never invents a transaction.
   `<username>@id.glyph-pool.invalid`, optional admin role, Turnstile on browser
   sign-up. Browser auth calls same-origin `/api/*`; the web Worker proxies to
   `API_ORIGIN`, so browser DNS/CORS never depends on the API hostname. Cookies
-  are `HttpOnly`, `Secure`, `SameSite=Lax`, scoped to `.pool.glyphq.org`.
-- **TUI**: username/password is the primary flow, including production. Sign-in
-  is protected by edge rate limits and better-auth's limiter rather than
-  Turnstile, because a terminal cannot render the browser challenge. The token
-  is a bearer credential with a short TTL and explicit revocation. A live WSS
-  session is closed when its token expires or is revoked; reconnect requires a
-  new token.
-- **Token storage**: `Bun.secrets` when an OS keyring exists. Headless hosts may
-  use `GLYPH_POOL_TOKEN` from a protected environment or a `0600` credentials
-  file. Tokens are never written to logs, config files, shell history, or
-  process arguments.
+  are `HttpOnly`, `Secure`, `SameSite=Lax`, host-only for the web origin by default; an operator
+  may deliberately set `.pool.glyphq.org` to share sessions with the API host.
+- **TUI**: no login. A user creates a rig in the dashboard and enters the
+  one-time `gpr_...` rig token into the miner. The pool validates it against
+  the rig table at the GPP/1 handshake; revoked or unknown tokens are
+  `AUTH_INVALID`. Rig tokens do not expire on their own, and there is no
+  in-session credential refresh. Rotating the rig in the dashboard and
+  reconnecting replaces the credential; revoking it takes effect on the next
+  handshake.
+- **Token storage**: the miner stores the token in a `0600` credential file
+  (the reference miner uses `~/.config/glyph-pool/credentials`) or an
+  equivalent operator-managed secret store; `GLYPH_RIG_ID` and one-shot
+  `--rig` bootstrap it for automation. Tokens are never written to logs,
+  config files, shell history, or process arguments.
 - **CSRF/origin**: browser mutations require the session cookie and an allowed
-  `Origin`; WSS upgrades validate `Origin` for browsers and the bearer for all
-  clients. Admin actions are HTTP-only and role-checked; the WSS surface has no
-  admin commands.
+  `Origin`; WSS upgrades validate `Origin` for browsers and the rig token for
+  all miners. Admin actions are HTTP-only and role-checked; the WSS surface has
+  no admin commands.
 
 ## 11. Persistence
 
-PostgreSQL via Hyperdrive is the durable store:
+PostgreSQL is the durable store (direct connection today; Hyperdrive is a target
+for the Worker path):
 
-- better-auth users/sessions/accounts; miners; identity claims and leases.
-- epochs, jobs, shares, scorer results, provider verdicts.
-- double-entry ledger entries, balances, payout intents and outcomes.
+- better-auth users/sessions/accounts; miners; rigs; identity leases.
+- jobs, shares, scorer results, provider verdicts, task artifacts.
+- double-entry ledger entries, balances, payout requests and outcomes.
 - provider ID batch cursors, SSE event cursors, audit events.
 
 Idempotency is enforced by unique keys: `(miner_id, client_share_id)`,
-`(provider_dedup_id)`, `(job_id, nonce)`, and `payout_id`. Pre-allocated provider
+`(job_id, solution_hash)`, `(provider_submissions.solution_hash)`,
+`(provider_submissions.idempotency_key)`, and `payout_id`. The provider
+idempotency key is derived from the immutable submit payload; the provider
+returns a separate dedup reference for receipt lookup. Pre-allocated provider
 IDs are a durable resource: the batch cursor is persisted before an ID is handed
 out; a restart resumes the cursor, never reuses IDs.
 
-Durable Object storage holds per-session resume state and the tenant feed cursor.
-R2 holds content-addressed task artifacts, releases, and encrypted backups.
-Redis is local/staging only for rate limits and cache; production uses DO
+The current runtime keeps session/resume state in process memory and task
+artifacts in Postgres. Durable Object storage for per-session state and the
+tenant feed cursor, and R2 for content-addressed artifacts/releases/backups, are
+targets. Redis backs auth rate limits today; the target edge path uses DO
 storage, KV, and the Cache API.
 
 ## 12. Cloudflare-first deployment
 
 | Layer | Production | Local |
 | --- | --- | --- |
-| Web | Cloudflare Worker (`pool.glyphq.org`) | SvelteKit dev / Docker :3000 |
+| Web | Cloudflare Worker (`pool.glyphq.org`) | Next.js dev / Docker :3000 |
 | Pool HTTP/WS | Origin VPS Bun/Hono behind Tunnel (`api.pool.glyphq.org`); Worker + DO target | Bun/Hono :4000 |
-| Database | PostgreSQL via Hyperdrive | Compose PostgreSQL |
-| Artifacts | R2 | local filesystem/R2 emulator if configured |
-| Scorer | VPS :4100 behind private Tunnel | Compose `scorer` :4100 |
-| Payout signer | VPS isolated process | not run; fake broadcaster forbidden |
+| Database | PostgreSQL 17 (direct; Hyperdrive target) | Compose PostgreSQL |
+| Artifacts | PostgreSQL content-addressed store via `GET /v1/tasks/:sha256` (R2 target) | same |
+| Scorer | VPS :4100 when deployed, HTTP service | Compose `scorer` :4100 |
+| Payout signer | external (target: VPS isolated process) | not run; fake broadcaster forbidden |
 | Edge state | DO storage/KV/Cache | Redis |
 
 Cloudflare supplies TLS, WAF, rate limits, Turnstile, R2, Queue, and Hyperdrive.
-The current production API is the Bun/Hono pool on the origin VPS behind
-`cloudflared`; the Worker + Durable Object path is the target migration. The VPS
-has no inbound public ports. Deploy web and the API from `main`; run migrations
-from `main`; deploy origin services over SSH with a deploy key. Never deploy
-from a topic branch.
+The production target is the Bun/Hono pool on the origin VPS behind `cloudflared`; the Worker +
+Durable Object path is the migration target. The VPS has no inbound public ports. When deploying,
+deploy web and the API from `main`; run migrations from `main`; deploy origin services over SSH
+with a deploy key. Never deploy from a topic branch.
 
 Local Docker Compose is a parity environment, not the production topology.
 `web` and `pool` must still build/run under Bun for local integration tests.
@@ -314,25 +339,34 @@ WSS fan-out uses DO RPC/broadcast; no Worker-global state.
 ## 14. Configuration
 
 Public hosts: `pool.glyphq.org` (web) and `api.pool.glyphq.org` (API/WSS).
-Cookies use `.pool.glyphq.org`. Local defaults: web `:3000`, pool `:4000`,
-scorer `:4100`, Postgres `5432`, Redis `6379`.
+Cookies are host-only for the web origin by default (`COOKIE_DOMAIN` empty); production accepts
+exactly `.pool.glyphq.org` only when sessions are deliberately shared with the API host. Local
+defaults: web `:3000`, pool `:4000`, scorer `:4100`, Postgres `5432`, Redis `6379`.
 
 Environment and secret inventories live in
 [pool/.env.example](https://github.com/glyph-pool/pool/blob/main/.env.example)
 and [infra/.env.example](https://github.com/glyph-pool/infra/blob/main/.env.example).
-Every consumer must fail closed at startup when:
+The pool fails closed at startup when:
 
-- `PROVIDER_BASE_URL` is the placeholder or not HTTPS;
-- a required auth/provider/Turnstile secret is missing or empty;
-- the database URL is missing or not reachable;
-- the scorer URL is missing in an environment that accepts shares;
-- a production Worker is configured with `ENVIRONMENT=production` but a local
-  URL or a debug bypass.
+- `DATABASE_URL` is missing, malformed or unreachable;
+- `BETTER_AUTH_SECRET` is missing, shorter than 32 characters, or a placeholder;
+- in production, `BETTER_AUTH_URL`/`WEB_ORIGIN` are not HTTPS on the same origin, or
+  `PUBLIC_API_BASE_URL` is missing/non-HTTPS/on the provider host;
+- in production, `REDIS_URL` is missing, `COOKIE_DOMAIN` is not empty or exactly
+  `.pool.glyphq.org`, or the Turnstile pair is partial/missing without `TURNSTILE_OPT_OUT=true`;
+- a configured `METRICS_TOKEN`, R2 credential, Turnstile secret, provider token or payout-signer
+  token is a shipped placeholder.
+
+Missing `PROVIDER_BASE_URL`/`PROVIDER_API_TOKEN` or `SCORER_URL` does **not** stop the HTTP API:
+the mining runtime stays explicitly degraded and issues no jobs. There is no `ENVIRONMENT`
+Worker variable or debug bypass in the current pool.
 
 The complete secret inventory is: `BETTER_AUTH_SECRET`, `PROVIDER_API_TOKEN`,
-`TURNSTILE_SECRET_KEY`, `SCORER_SHARED_SECRET`, R2 API token, PostgreSQL
-credentials, and the payout signer key. Each has one owner and one rotation
-path; none is committed.
+`TURNSTILE_SECRET_KEY`, `METRICS_TOKEN`, `PAYOUT_SIGNER_TOKEN`, R2 API
+credentials, PostgreSQL credentials, and (if the payout signer is deployed) the
+payout signer key. `SCORER_URL` is a non-secret endpoint; the current internal
+scorer has no shared secret. Each secret has one owner and one rotation path;
+none is committed.
 
 ## 15. Alternatives considered
 
@@ -372,7 +406,7 @@ release and weaken the ability to run independent miners.
 | Provider | Pause new jobs at freshness limit | Hold verdicts; reconcile later | Block | `provider_degraded` |
 | Scorer | Fail closed for new shares | No new credit | Unaffected | retryable error |
 | Postgres | Stop accepting writes | No new credit | Block | maintenance/error |
-| Durable Object | Affected sessions reconnect | Existing ledger intact | Unaffected | reconnect |
-| R2 | Jobs with uncached artifacts pause | Existing credit intact | Unaffected | artifact retry |
+| Durable Object (target) | Affected sessions reconnect | Existing ledger intact | Unaffected | reconnect |
+| R2 (target) | Jobs with uncached artifacts pause | Existing credit intact | Unaffected | artifact retry |
 | Tunnel/VPS | No scoring/payout signing | No new credit/signing | Hold | origin unavailable |
 | Cloudflare edge | Full outage | Ledger intact | Hold | site/API down |

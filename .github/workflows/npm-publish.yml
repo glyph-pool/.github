@@ -13,7 +13,7 @@ on:
         type: boolean
         default: false
       access:
-        description: npm access level.
+        description: npm access level (`public` or `restricted`).
         required: false
         type: string
         default: public
@@ -25,8 +25,14 @@ permissions:
 jobs:
   publish:
     name: npm
+    # npm releases are cut from main only; tag pushes and feature branches are
+    # rejected instead of publishing an unreviewed build.
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: npm-publish-${{ github.repository }}-${{ inputs.working-directory }}
+      cancel-in-progress: false
     defaults:
       run:
         working-directory: ${{ inputs.working-directory }}
@@ -44,6 +50,22 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
+
+      - name: Refuse an unpublished access level
+        env:
+          ACCESS: ${{ inputs.access }}
+        run: |
+          case "$ACCESS" in
+            public|restricted) ;;
+            *) echo "::error::access must be public or restricted, got $ACCESS"; exit 1 ;;
+          esac
+
+      - name: Refuse to publish a private package
+        run: |
+          if [ "$(jq -r '.private // false' package.json)" = "true" ]; then
+            echo "::error::package.json still sets private:true; remove it in a reviewed PR"
+            exit 1
+          fi
 
       - name: Install dependencies
         run: bun install --frozen-lockfile

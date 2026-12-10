@@ -40,6 +40,6 @@ cookies, or database URLs into an issue. Redact and describe instead.
 
 ## Status
 
-The project is in scaffold stage. There is no production pool, no deployed
-service to debug, and no payout history. Questions about operating the pool
-should wait for the first release notes.
+The project is pre-release. Repositories implement their documented slices, but there is no
+production pool, no deployed service to debug and no payout history. Questions about operating the
+pool should wait for the first release notes.

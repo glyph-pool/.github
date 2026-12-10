@@ -7,13 +7,23 @@ on:
         description: Repository-relative directory containing package.json and bun.lock.
         required: true
         type: string
+      run-lint:
+        description: Run `bun run lint` (biome for services, eslint for the web app).
+        required: false
+        type: boolean
+        default: true
+      run-typecheck:
+        description: Run `bun run typecheck`.
+        required: false
+        type: boolean
+        default: true
       run-build:
         description: Run `bun run build` after tests.
         required: false
         type: boolean
         default: false
       run-test:
-        description: Run `bun test`.
+        description: Run `bun test`-style `bun run test`.
         required: false
         type: boolean
         default: true
@@ -22,10 +32,12 @@ permissions:
   contents: read
 
 env:
-  # SvelteKit public env is inlined at build time. Callers may override these
-  # with repository/org variables; production defaults keep CI deterministic.
+  # Public build-time env is inlined by the framework. Callers may override
+  # these with repository/org variables; production defaults keep CI
+  # deterministic. Next.js reads the NEXT_PUBLIC_ names, the pool reads
+  # PUBLIC_API_BASE_URL, so both are provided.
   PUBLIC_API_BASE_URL: ${{ vars.PUBLIC_API_BASE_URL || 'https://api.pool.glyphq.org' }}
-  PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
 
 jobs:
   ci:
@@ -48,7 +60,12 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Lint
-        run: bunx biome check .
+        if: ${{ inputs.run-lint }}
+        run: bun run lint
+
+      - name: Typecheck
+        if: ${{ inputs.run-typecheck }}
+        run: bun run typecheck
 
       - name: Test
         if: ${{ inputs.run-test }}
